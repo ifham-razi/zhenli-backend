@@ -1,0 +1,187 @@
+"""
+Zhenli Tools Module
+
+This module provides a unified interface for accessing all available tools.
+"""
+
+import importlib
+
+# Gracefully import tool modules — some have heavy optional dependencies
+# that may not be installed in all environments.
+import importlib as _il
+import inspect
+import warnings as _w
+from typing import Any, Dict, List, Optional, Type
+
+from .base import Tool, ToolResult
+
+_TOOL_MODULES = [
+    ".parsers.pdf_parser",
+    ".parsers.excel_parser",
+    ".parsers.csv_parser",
+    ".parsers.ocr_parser",
+    ".parsers.document_classifier",
+    ".parsers.file_type_detector",
+    ".narrator.impact_calculator",
+    ".narrator.urgency_classifier",
+    ".planner.runway_projector",
+    ".planner.company_context",
+    ".executor.whatsapp_mock",
+    ".executor.erp_mock",
+    ".executor.email_mock",
+    ".executor.pdf_generator",
+    ".executor.save_scan_history",
+]
+
+for _mod in _TOOL_MODULES:
+    try:
+        _il.import_module(_mod, package=__name__)
+    except ImportError as _e:
+        _w.warn(f"Skipping {_mod}: {_e}", stacklevel=2)
+
+# Global registry for all tools
+_REGISTERED_TOOLS: Dict[str, Type[Tool]] = {}
+_TOOL_CATEGORIES: Dict[str, List[str]] = {
+    'parsers': [],
+}
+
+def register_tool(tool_class: Type[Tool], category: str = 'general') -> Type[Tool]:
+    try:
+        tool_name = tool_class().name  # type: ignore[call-arg]  # subclasses override __init__
+        _REGISTERED_TOOLS[tool_name] = tool_class
+        if category not in _TOOL_CATEGORIES:
+            _TOOL_CATEGORIES[category] = []
+        _TOOL_CATEGORIES[category].append(tool_name)
+
+    except Exception as e:
+        print(f"Warning: Failed to register tool {tool_class.__name__}: {e}")
+
+    return tool_class
+
+def get_avail_tools(category: Optional[str] = None) -> Dict[str, Type[Tool]]:
+    """
+    Get all available tools, optionally filtered by category.
+    
+    Args:
+        category: Optional category filter. If None, returns all tools.
+        
+    Returns:
+        Dictionary mapping tool names to tool classes
+    """
+    if category is None:
+        return _REGISTERED_TOOLS.copy()
+
+    if category not in _TOOL_CATEGORIES:
+        return {}
+
+    return {
+        tool_name: _REGISTERED_TOOLS[tool_name]
+        for tool_name in _TOOL_CATEGORIES[category]
+        if tool_name in _REGISTERED_TOOLS
+    }
+
+def get_tool_by_name(tool_name: str) -> Optional[Type[Tool]]:
+    """
+    Get a specific tool by name.
+    
+    Args:
+        tool_name: Name of the tool to retrieve
+        
+    Returns:
+        Tool class if found, None otherwise
+    """
+    return _REGISTERED_TOOLS.get(tool_name)
+
+def get_tool_categories() -> Dict[str, List[str]]:
+    """
+    Get all tool categories and their associated tools.
+    
+    Returns:
+        Dictionary mapping categories to lists of tool names
+    """
+    return _TOOL_CATEGORIES.copy()
+
+def list_tools() -> List[str]:
+    """
+    List all registered tool names.
+    
+    Returns:
+        List of tool names
+    """
+    return list(_REGISTERED_TOOLS.keys())
+
+def get_tool_info(tool_name: str) -> Optional[Dict[str, Any]]:
+    """
+    Get detailed information about a specific tool.
+    
+    Args:
+        tool_name: Name of the tool
+        
+    Returns:
+        Dictionary with tool information, or None if tool not found
+    """
+    tool_class = get_tool_by_name(tool_name)
+    if tool_class is None:
+        return None
+
+    tool_instance = tool_class()  # type: ignore[call-arg]  # subclasses override __init__
+    return {
+            'name': tool_instance.name,
+            'description': tool_instance.description,
+            'parameters': tool_instance.parameters,
+        }
+
+# Auto-register tools from submodules
+def _auto_register_tools():
+    """Automatically discover and register tools from submodules."""
+    import os
+    import pkgutil
+
+    # Get the current directory
+    current_dir = os.path.dirname(os.path.abspath(__file__))
+
+    # Dynamically discover all submodules
+    submodules = []
+
+    # Walk through all subdirectories and find Python modules
+    for importer, modname, ispkg in pkgutil.walk_packages([current_dir], prefix=f"{__name__}."):
+        if not ispkg:  # Only import modules, not packages
+            submodules.append(modname)
+
+    for submodule in submodules:
+        try:
+            # Convert module name to relative import format
+            relative_name = submodule.replace(f"{__name__}.", "")
+            module = importlib.import_module(f'.{relative_name}', package=__name__)
+
+            # Find all classes that inherit from Tool
+            for name, obj in inspect.getmembers(module, inspect.isclass):
+                if (issubclass(obj, Tool) and
+                    obj != Tool and
+                    obj.__module__ == module.__name__):
+
+                    # Determine category from submodule path
+                    category = 'general'  # default category
+                    if '.' in relative_name:
+                        # Extract category from path (e.g., 'parsers.pdf_parser' -> 'parsers')
+                        category = relative_name.split('.')[0]
+
+                    register_tool(obj, category)
+
+        except Exception as e:
+            print(f"Warning: Failed to import submodule {submodule}: {e}")
+
+# Auto-register tools when module is imported
+_auto_register_tools()
+
+# Export main functions and classes
+__all__ = [
+    'Tool',
+    'ToolResult',
+    'register_tool',
+    'get_avail_tools',
+    'get_tool_by_name',
+    'get_tool_categories',
+    'list_tools',
+    'get_tool_info'
+]

@@ -1,0 +1,13 @@
+.env
+.env.*
+.venv
+venv
+__pycache__
+*.pyc
+*.pyo
+.git
+.pytest_cache
+.ruff_cache
+zhenli_backend.egg-info
+*.egg-info
+tests

@@ -1,0 +1,24 @@
+target_name: "zhenli_default"
+target_type: 'general'
+output_dir: "./outputs"
+language: 'en'
+
+# Per-service rate limits (seconds between consecutive calls)
+rate_limits:
+  search_engines: 1.0
+  llm_api: 0.5
+
+llm_config_list:
+  - model_name: "${DS_MODEL_NAME}"
+    api_key: "${DS_API_KEY}"
+    base_url: "${DS_BASE_URL}"
+    generation_params:
+      temperature: 0.5
+      max_tokens: 8192
+      top_p: 1
+  - model_name: "${EMBEDDING_MODEL_NAME}"
+    api_key: "${EMBEDDING_API_KEY}"
+    base_url: "${EMBEDDING_BASE_URL}"
+  - model_name: "${VLM_MODEL_NAME}"
+    api_key: "${VLM_API_KEY}"
+    base_url: "${VLM_BASE_URL}"
